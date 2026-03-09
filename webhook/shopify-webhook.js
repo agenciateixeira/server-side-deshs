@@ -9,6 +9,8 @@ const crypto = require('crypto');
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const SHOPIFY_WEBHOOK_SECRET = process.env.SHOPIFY_WEBHOOK_SECRET;
+const META_PIXEL_ID = process.env.META_PIXEL_ID;
+const META_ACCESS_TOKEN = process.env.META_ACCESS_TOKEN;
 
 /**
  * Verificar assinatura do webhook Shopify
@@ -129,6 +131,99 @@ async function getTrackingData(gtx_uid) {
 }
 
 /**
+ * Enviar evento Purchase para Meta Conversions API
+ */
+async function sendToMetaCAPI(purchaseData, order) {
+  if (!META_PIXEL_ID || !META_ACCESS_TOKEN) {
+    console.warn('⚠️ Meta Pixel ID ou Access Token não configurado - pulando envio para Meta');
+    return null;
+  }
+
+  try {
+    // Hash de dados do usuário (SHA256)
+    const hashData = (data) => {
+      if (!data) return null;
+      return crypto.createHash('sha256').update(data.toLowerCase().trim()).digest('hex');
+    };
+
+    // Dados do usuário (hashed)
+    const userData = {
+      em: purchaseData.email ? hashData(purchaseData.email) : null,
+      ph: purchaseData.telefone ? hashData(purchaseData.telefone.replace(/\D/g, '')) : null,
+      fn: purchaseData.nome ? hashData(purchaseData.nome.split(' ')[0]) : null,
+      ln: purchaseData.nome ? hashData(purchaseData.nome.split(' ').slice(1).join(' ')) : null,
+      ct: purchaseData.cidade ? hashData(purchaseData.cidade) : null,
+      st: purchaseData.estado ? hashData(purchaseData.estado) : null,
+      country: purchaseData.pais_codigo ? hashData(purchaseData.pais_codigo) : null,
+      external_id: purchaseData.gtx_uid ? hashData(purchaseData.gtx_uid) : null,
+      client_ip_address: purchaseData.ip_address || null,
+      client_user_agent: purchaseData.user_agent || null,
+      fbc: purchaseData.fbc || null,
+      fbp: purchaseData.fbp || null
+    };
+
+    // Remover campos null
+    Object.keys(userData).forEach(key => {
+      if (userData[key] === null) delete userData[key];
+    });
+
+    // Produtos
+    const produtos = JSON.parse(purchaseData.produtos || '[]');
+    const contentIds = produtos.map(p => String(p.id));
+    const contents = produtos.map(p => ({
+      id: String(p.id),
+      quantity: p.quantity,
+      item_price: p.price
+    }));
+
+    // Event data
+    const eventData = {
+      event_name: 'Purchase',
+      event_time: Math.floor(new Date(order.created_at).getTime() / 1000),
+      event_source_url: `https://deshsbrand.com.br/`,
+      action_source: 'website',
+      user_data: userData,
+      custom_data: {
+        currency: 'BRL',
+        value: purchaseData.total,
+        content_type: 'product',
+        content_ids: contentIds,
+        contents: contents,
+        num_items: produtos.reduce((sum, p) => sum + p.quantity, 0)
+      },
+      event_id: purchaseData.event_id
+    };
+
+    // Enviar para Meta CAPI
+    const metaResponse = await fetch(`https://graph.facebook.com/v21.0/${META_PIXEL_ID}/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        data: [eventData],
+        access_token: META_ACCESS_TOKEN,
+        test_event_code: process.env.META_TEST_CODE || undefined
+      })
+    });
+
+    const metaResult = await metaResponse.json();
+
+    if (metaResponse.ok) {
+      console.log('✅ Evento enviado para Meta CAPI:', metaResult);
+      return metaResult;
+    } else {
+      console.error('❌ Erro ao enviar para Meta CAPI:', metaResult);
+      return null;
+    }
+
+  } catch (error) {
+    console.error('❌ Erro ao enviar para Meta CAPI:', error);
+    return null;
+  }
+}
+
+/**
  * Processar pedido do Shopify
  */
 async function processOrder(order) {
@@ -234,6 +329,10 @@ async function processOrder(order) {
 
   const result = await response.json();
   console.log('✅ Purchase salvo:', result[0]?.id);
+
+  // Enviar para Meta CAPI
+  console.log('📤 Enviando evento para Meta CAPI...');
+  await sendToMetaCAPI(purchaseData, order);
 
   return result[0];
 }
