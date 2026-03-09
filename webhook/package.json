@@ -1,0 +1,17 @@
+{
+  "name": "deshs-shopify-webhook",
+  "version": "1.0.0",
+  "description": "Webhook do Shopify para capturar purchases",
+  "main": "shopify-webhook.js",
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "vercel": "^33.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

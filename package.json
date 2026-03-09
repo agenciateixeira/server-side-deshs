@@ -1,0 +1,25 @@
+{
+  "name": "gtx-shopify-deshs-tracking",
+  "version": "1.0.0",
+  "description": "Server-side tracking para Shopify DESHS com Meta CAPI",
+  "main": "index.js",
+  "scripts": {
+    "sync:atc": "node scripts/sync-add-to-cart.js",
+    "sync:ic": "node scripts/sync-initiate-checkout.js",
+    "sync:purchase": "node scripts/sync-purchases.js",
+    "test": "node scripts/test-connection.js"
+  },
+  "keywords": [
+    "shopify",
+    "meta",
+    "capi",
+    "tracking",
+    "server-side",
+    "gtx"
+  ],
+  "author": "GTX Agency",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  }
+}
